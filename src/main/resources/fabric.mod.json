@@ -1,0 +1,31 @@
+{
+	"schemaVersion": 1,
+	"id": "ourinventory",
+	"version": "1.0.0",
+	"accessWidener": "ourinventory.accesswidener",
+	"name": "Our Inventory",
+	"description": "It's not your diamond. It's our diamond.",
+	"authors": [
+		"UDPsendToFailed"
+	],
+	"contact": {
+		"sources": "https://github.com/UDPsendToFailed/OurInventory"
+	},
+	"license": "MIT",
+	"icon": "assets/ourinventory/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.udpsendtofailed.ourinventory.OurInventory"
+		]
+	},
+	"mixins": [
+		"ourinventory.mixins.json"
+	],
+	"depends": {
+		"fabricloader": ">=0.16.0",
+		"minecraft": "~1.21.11",
+		"java": ">=21",
+		"fabric-api": "*"
+	}
+}
