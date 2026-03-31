@@ -1,8 +1,4 @@
-accessWidener	v2	named
+accessWidener	v2	official
 
-# Make the EntityEquipment class and its internal map accessible
-accessible	class	net/minecraft/entity/EntityEquipment
-accessible	field	net/minecraft/entity/EntityEquipment	field_55944	Ljava/util/EnumMap;
-
-# Make the private constructor public so our Proxy can extend it
-accessible	method	net/minecraft/entity/EntityEquipment	<init>	(Ljava/util/EnumMap;)V
+accessible	field	net/minecraft/world/entity/EntityEquipment	items	Ljava/util/EnumMap;
+accessible	method	net/minecraft/world/entity/EntityEquipment	<init>	(Ljava/util/EnumMap;)V

@@ -1,14 +1,14 @@
 package com.udpsendtofailed.ourinventory;
 
-import net.minecraft.entity.EntityEquipment;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.entity.player.PlayerInventory;
-import net.minecraft.item.ItemStack;
-import net.minecraft.nbt.NbtCompound;
-import net.minecraft.nbt.NbtElement;
-import net.minecraft.nbt.NbtList;
-import net.minecraft.registry.RegistryWrapper;
-import net.minecraft.util.collection.DefaultedList;
+import net.minecraft.world.entity.EntityEquipment;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.nbt.ListTag;
+import net.minecraft.core.HolderLookup;
+import net.minecraft.core.NonNullList;
 
 import java.util.Arrays;
 import java.util.List;
@@ -20,39 +20,39 @@ public class CollectiveState {
 
     public CollectiveState() {
         this.data = new IPlayerInventory.SavedInventory(
-            DefaultedList.ofSize(36, ItemStack.EMPTY),
+            NonNullList.withSize(36, ItemStack.EMPTY),
             new EntityEquipment()
         );
 
         List<EquipmentSlot> list = Arrays.stream(EquipmentSlot.values())
                 .filter(s -> s.getType() == EquipmentSlot.Type.HUMANOID_ARMOR)
                 .toList();
-        int max = list.stream().mapToInt(EquipmentSlot::getEntitySlotId).max().orElse(0);
+        int max = list.stream().mapToInt(EquipmentSlot::getIndex).max().orElse(0);
         armorSlots = new EquipmentSlot[max + 1];
         for (EquipmentSlot slot : list) {
-            armorSlots[slot.getEntitySlotId()] = slot;
+            armorSlots[slot.getIndex()] = slot;
         }
     }
 
-    public NbtCompound toNbt(RegistryWrapper.WrapperLookup rm) {
-        NbtCompound nbt = new NbtCompound();
-        NbtList list = new NbtList();
+    public CompoundTag toNbt(HolderLookup.Provider rm) {
+        CompoundTag nbt = new CompoundTag();
+        ListTag list = new ListTag();
 
         for (int i = 0; i < data.main().size(); ++i) {
             ItemStack stack = data.main().get(i);
             if (!stack.isEmpty()) {
-                NbtCompound itemTag = new NbtCompound();
+                CompoundTag itemTag = new CompoundTag();
                 itemTag.putByte("Slot", (byte) i);
                 list.add(new ItemStackNbt(stack).toNbt(rm, itemTag));
             }
         }
         
-        for (EquipmentSlot slot : PlayerInventory.EQUIPMENT_SLOTS.values()) {
+        for (EquipmentSlot slot : Inventory.EQUIPMENT_SLOT_MAPPING.values()) {
             if (slot == EquipmentSlot.MAINHAND) continue;
             ItemStack stack = data.equipment().get(slot);
             if (!stack.isEmpty()) {
-                NbtCompound itemTag = new NbtCompound();
-                byte slotId = slot == EquipmentSlot.OFFHAND ? (byte)150 : (byte)(slot.getEntitySlotId() + 100);
+                CompoundTag itemTag = new CompoundTag();
+                byte slotId = slot == EquipmentSlot.OFFHAND ? (byte)150 : (byte)(slot.getIndex() + 100);
                 itemTag.putByte("Slot", slotId);
                 list.add(new ItemStackNbt(stack).toNbt(rm, itemTag));
             }
@@ -62,23 +62,23 @@ public class CollectiveState {
         return nbt;
     }
 
-    public static CollectiveState fromNbt(RegistryWrapper.WrapperLookup rm, NbtCompound nbt) {
+    public static CollectiveState fromNbt(HolderLookup.Provider rm, CompoundTag nbt) {
         CollectiveState state = new CollectiveState();
-        NbtList list = nbt.getList("Items").orElse(new NbtList());
+        ListTag list = nbt.getList("Items").orElse(new ListTag());
 
-        for (NbtElement element : list) {
-            NbtCompound compound = (NbtCompound) element;
-            int slot = (compound.getByte("Slot").orElse((byte)0)) & 255;
+        for (int i = 0; i < list.size(); i++) {
+            CompoundTag compound = list.getCompoundOrEmpty(i);
+            int slot = (compound.getByteOr("Slot", (byte) 0)) & 255;
             ItemStack stack = ItemStackNbt.fromNbt(rm, compound).orElse(ItemStack.EMPTY);
 
             if (slot >= 0 && slot < state.data.main().size()) {
                 state.data.main().set(slot, stack);
             } else if (slot == 150) {
-                state.data.equipment().put(EquipmentSlot.OFFHAND, stack);
+                state.data.equipment().set(EquipmentSlot.OFFHAND, stack);
             } else if (slot >= 100) {
                 int armorIndex = slot - 100;
                 if (armorIndex < state.armorSlots.length && state.armorSlots[armorIndex] != null) {
-                    state.data.equipment().put(state.armorSlots[armorIndex], stack);
+                    state.data.equipment().set(state.armorSlots[armorIndex], stack);
                 }
             }
         }

@@ -3,13 +3,13 @@ package com.udpsendtofailed.ourinventory;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.nbt.NbtCompound;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtIo;
-import net.minecraft.nbt.NbtSizeTracker;
+import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.server.MinecraftServer;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.util.WorldSavePath;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.storage.LevelResource;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -22,7 +22,7 @@ public class OurInventory implements ModInitializer {
     public static final String MOD_ID = "ourinventory";
     public static final Logger LOGGER = LoggerFactory.getLogger(MOD_ID);
 
-    public static CollectiveState THE_COLLECTIVE = new CollectiveState();
+    public static volatile CollectiveState THE_COLLECTIVE = new CollectiveState();
     public static final ConcurrentHashMap<UUID, IPlayerInventory.SavedInventory> originalInventories = new ConcurrentHashMap<>();
 
     @Override
@@ -31,10 +31,10 @@ public class OurInventory implements ModInitializer {
         ServerLifecycleEvents.BEFORE_SAVE.register((server, flush, force) -> save(server));
 
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> {
-            ServerPlayerEntity player = handler.getPlayer();
+            ServerPlayer player = handler.getPlayer();
             
             // Backup private items
-            originalInventories.put(player.getUuid(), ((IPlayerInventory)player.getInventory()).ourinventory$save());
+            originalInventories.put(player.getUUID(), ((IPlayerInventory)player.getInventory()).ourinventory$save());
             
             // Link to collective items
             ((IPlayerInventory)player.getInventory()).ourinventory$updateFrom(THE_COLLECTIVE);
@@ -45,9 +45,9 @@ public class OurInventory implements ModInitializer {
 
     private void save(MinecraftServer server) {
         try {
-            NbtCompound root = new NbtCompound();
-            root.put("collective", THE_COLLECTIVE.toNbt(server.getRegistryManager()));
-            Path path = server.getSavePath(WorldSavePath.ROOT).resolve("ourinventory.dat");
+            CompoundTag root = new CompoundTag();
+            root.put("collective", THE_COLLECTIVE.toNbt(server.registryAccess()));
+            Path path = server.getWorldPath(LevelResource.ROOT).resolve("ourinventory.dat");
             NbtIo.writeCompressed(root, path);
         } catch (Exception e) {
             LOGGER.error("Failed to save shared inventory data", e);
@@ -55,23 +55,23 @@ public class OurInventory implements ModInitializer {
     }
 
     private void load(MinecraftServer server) {
-        Path path = server.getSavePath(WorldSavePath.ROOT).resolve("ourinventory.dat");
+        Path path = server.getWorldPath(LevelResource.ROOT).resolve("ourinventory.dat");
         if (!Files.exists(path)) {
             THE_COLLECTIVE = new CollectiveState();
             return;
         }
         try {
-            NbtCompound nbt = NbtIo.readCompressed(path, NbtSizeTracker.ofUnlimitedBytes());
-            NbtCompound collectiveNbt = nbt.getCompound("collective").orElseThrow();
-            THE_COLLECTIVE = CollectiveState.fromNbt(server.getRegistryManager(), collectiveNbt);
+            CompoundTag nbt = NbtIo.readCompressed(path, NbtAccounter.unlimitedHeap());
+            CompoundTag collectiveNbt = nbt.getCompound("collective").orElseThrow();
+            THE_COLLECTIVE = CollectiveState.fromNbt(server.registryAccess(), collectiveNbt);
         } catch (Exception e) {
             LOGGER.error("Failed to load shared inventory data", e);
             THE_COLLECTIVE = new CollectiveState();
         }
     }
     
-    public static void restorePlayer(PlayerEntity player) {
-        var original = originalInventories.get(player.getUuid());
+    public static void restorePlayer(Player player) {
+        var original = originalInventories.get(player.getUUID());
         if (original != null) {
             ((IPlayerInventory)player.getInventory()).ourinventory$restore(original);
         }

@@ -1,7 +1,7 @@
 {
 	"schemaVersion": 1,
 	"id": "ourinventory",
-	"version": "1.0.0",
+	"version": "${version}",
 	"accessWidener": "ourinventory.accesswidener",
 	"name": "Our Inventory",
 	"description": "It's not your diamond. It's our diamond.",
@@ -23,9 +23,9 @@
 		"ourinventory.mixins.json"
 	],
 	"depends": {
-		"fabricloader": ">=0.16.0",
-		"minecraft": "~1.21.11",
-		"java": ">=21",
+		"fabricloader": ">=0.18.5",
+		"minecraft": "~26.1",
+		"java": ">=25",
 		"fabric-api": "*"
 	}
 }

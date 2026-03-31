@@ -1,11 +1,9 @@
 package com.udpsendtofailed.ourinventory;
 
-import net.fabricmc.loader.api.FabricLoader;
-import net.fabricmc.loader.api.MappingResolver;
-import net.minecraft.entity.EntityEquipment;
-import net.minecraft.entity.EquipmentSlot;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.item.ItemStack;
+import net.minecraft.world.entity.EntityEquipment;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import org.objectweb.asm.ClassWriter;
 import org.objectweb.asm.MethodVisitor;
 import org.objectweb.asm.Opcodes;
@@ -16,16 +14,6 @@ import java.lang.reflect.Method;
 import java.util.*;
 
 public class EquipmentProxy implements Opcodes {
-	private static final MappingResolver mr = FabricLoader.getInstance().getMappingResolver();
-	private static final String iName = mr.unmapClassName("intermediary", EntityEquipment.class.getName());
-
-	private static String mapMethod(String methodName, String descriptor) {
-		return mr.mapMethodName("intermediary", iName, methodName, descriptor);
-	}
-
-	private static String mapField(String fieldName, String descriptor) {
-		return mr.mapFieldName("intermediary", iName, fieldName, descriptor);
-	}
 
 	private static String desc(Class<?> result, Class<?>... in) {
 		StringBuilder sb = new StringBuilder("(");
@@ -34,9 +22,9 @@ public class EquipmentProxy implements Opcodes {
 		return sb.toString();
 	}
 
-	private static Wrap hollowed;
+	private static volatile Wrap hollowed;
 
-	public static EntityEquipment wrap(EntityEquipment delegate, PlayerEntity player) {
+	public static EntityEquipment wrap(EntityEquipment delegate, Player player) {
 		if (hollowed == null) {
 			synchronized (EquipmentProxy.class) {
 				if (hollowed == null) {
@@ -52,8 +40,14 @@ public class EquipmentProxy implements Opcodes {
 	}
 
 	private interface Wrap {
-		EntityEquipment wrap(EntityEquipment delegate, PlayerEntity player);
+		EntityEquipment wrap(EntityEquipment delegate, Player player);
 	}
+
+	private static final Map<String, String> handled = Map.of(
+			"set", "handleSet",
+			"get", "handleGet",
+			"isEmpty", "handleIsEmpty"
+	);
 
 	private static Wrap hollow() throws Throwable {
 		List<Method> methods = Arrays.stream(EntityEquipment.class.getDeclaredMethods())
@@ -61,22 +55,22 @@ public class EquipmentProxy implements Opcodes {
 				.toList();
 
 		String cn = "com/udpsendtofailed/ourinventory/HollowedEntityEquipment";
-		ClassWriter cw = new ClassWriter(0);
+		ClassWriter cw = new ClassWriter(ClassWriter.COMPUTE_MAXS);
 		cw.visit(V21, ACC_PUBLIC | ACC_SUPER, cn, null, name(EntityEquipment.class), null);
 
 		cw.visitField(ACC_PRIVATE | ACC_FINAL, "delegate", lname(EntityEquipment.class), null, null).visitEnd();
-		cw.visitField(ACC_PRIVATE | ACC_FINAL, "player", lname(PlayerEntity.class), null, null).visitEnd();
+		cw.visitField(ACC_PRIVATE | ACC_FINAL, "player", lname(Player.class), null, null).visitEnd();
 
-		MethodVisitor mw = cw.visitMethod(ACC_PUBLIC, "<init>", desc(void.class, EntityEquipment.class, PlayerEntity.class), null, null);
+		MethodVisitor mw = cw.visitMethod(ACC_PUBLIC, "<init>", desc(void.class, EntityEquipment.class, Player.class), null, null);
 		mw.visitCode();
 		mw.visitVarInsn(ALOAD, 0);
 		mw.visitVarInsn(ALOAD, 1);
         
         // Grab the backing map from the delegate
 		String fieldDesc = lname(EnumMap.class);
-		mw.visitFieldInsn(GETFIELD, name(EntityEquipment.class), mapField("field_55944", fieldDesc), fieldDesc);
+		mw.visitFieldInsn(GETFIELD, name(EntityEquipment.class), "items", fieldDesc);
         
-        // Call the super constructor (Made public by Access Widener)
+        // Call the super constructor (Made accessible by Access Widener)
 		mw.visitMethodInsn(INVOKESPECIAL, name(EntityEquipment.class), "<init>", desc(void.class, EnumMap.class), false);
 		
         mw.visitVarInsn(ALOAD, 0);
@@ -84,7 +78,7 @@ public class EquipmentProxy implements Opcodes {
 		mw.visitVarInsn(ALOAD, 1);
 		mw.visitFieldInsn(PUTFIELD, cn, "delegate", lname(EntityEquipment.class));
 		mw.visitVarInsn(ALOAD, 2);
-		mw.visitFieldInsn(PUTFIELD, cn, "player", lname(PlayerEntity.class));
+		mw.visitFieldInsn(PUTFIELD, cn, "player", lname(Player.class));
 		mw.visitInsn(RETURN);
 		mw.visitMaxs(3, 3);
 		mw.visitEnd();
@@ -109,8 +103,8 @@ public class EquipmentProxy implements Opcodes {
 				mw.visitVarInsn(ALOAD, 0);
 				mw.visitFieldInsn(GETFIELD, cn, "delegate", lname(EntityEquipment.class));
 				mw.visitVarInsn(ALOAD, 0);
-				mw.visitFieldInsn(GETFIELD, cn, "player", lname(PlayerEntity.class));
-				String hdesc = desc.replace(")", lname(EntityEquipment.class) + lname(PlayerEntity.class) + ")");
+				mw.visitFieldInsn(GETFIELD, cn, "player", lname(Player.class));
+				String hdesc = desc.replace(")", lname(EntityEquipment.class) + lname(Player.class) + ")");
 				mw.visitMethodInsn(INVOKESTATIC, name(EquipmentProxy.class), handler, hdesc, false);
 				unhandledMethods.remove(handler);
 			}
@@ -129,9 +123,9 @@ public class EquipmentProxy implements Opcodes {
 				lookup,
 				"wrap",
 				MethodType.methodType(Wrap.class),
-				MethodType.methodType(EntityEquipment.class, EntityEquipment.class, PlayerEntity.class),
+				MethodType.methodType(EntityEquipment.class, EntityEquipment.class, Player.class),
 				lookup.unreflectConstructor(clazz.getConstructors()[0]),
-				MethodType.methodType(clazz, EntityEquipment.class, PlayerEntity.class)
+				MethodType.methodType(clazz, EntityEquipment.class, Player.class)
 		).getTarget().invoke();
 	}
 
@@ -150,21 +144,15 @@ public class EquipmentProxy implements Opcodes {
 		return "L" + name(clazz) + ";";
 	}
 
-	private static final Map<String, String> handled = Map.of(
-			mapMethod("method_66660", desc(ItemStack.class, EquipmentSlot.class, ItemStack.class)), "put",
-			mapMethod("method_66659", desc(ItemStack.class, EquipmentSlot.class)), "get",
-			mapMethod("method_66657", desc(boolean.class)), "isEmpty"
-	);
-
-	public static ItemStack put(EquipmentSlot slot, ItemStack stack, EntityEquipment delegate, PlayerEntity player) {
-		return slot == EquipmentSlot.MAINHAND ? player.getInventory().setSelectedStack(stack) : delegate.put(slot, stack);
+	public static ItemStack handleSet(EquipmentSlot slot, ItemStack stack, EntityEquipment delegate, Player player) {
+		return slot == EquipmentSlot.MAINHAND ? player.getInventory().setSelectedItem(stack) : delegate.set(slot, stack);
 	}
 
-	public static ItemStack get(EquipmentSlot slot, EntityEquipment delegate, PlayerEntity player) {
-		return slot == EquipmentSlot.MAINHAND ? player.getInventory().getSelectedStack() : delegate.get(slot);
+	public static ItemStack handleGet(EquipmentSlot slot, EntityEquipment delegate, Player player) {
+		return slot == EquipmentSlot.MAINHAND ? player.getInventory().getSelectedItem() : delegate.get(slot);
 	}
 
-	public static boolean isEmpty(EntityEquipment delegate, PlayerEntity player) {
-		return player.getInventory().getSelectedStack().isEmpty() && delegate.isEmpty();
+	public static boolean handleIsEmpty(EntityEquipment delegate, Player player) {
+		return player.getInventory().getSelectedItem().isEmpty() && delegate.isEmpty();
 	}
 }
